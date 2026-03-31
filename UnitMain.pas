@@ -602,7 +602,6 @@ var
   Arrow: string;
   HeaderText: string;
   TextRect: TRect;
-  IconRect: TRect;
   Icon: TIcon;
 begin
   inherited;
@@ -631,20 +630,22 @@ begin
     InflateRect(TextRect, -4, 0);
     DrawText(Canvas.Handle, PChar(HeaderText), Length(HeaderText), TextRect, DT_LEFT or DT_VCENTER or DT_SINGLELINE);
   end
-  else if (ACol = 1) and (ARow > 0) and Assigned(FFilteredProcesses[ARow - 1].Icon) then
+  else if (ACol = 1) and (ARow > 0) then
   begin
-    Icon := FFilteredProcesses[ARow - 1].Icon;
-    IconRect := ARect;
-    IconRect.Left := ARect.Left + 2;
-    IconRect.Top := ARect.Top + 4;
-    IconRect.Right := ARect.Left + 20;
-    IconRect.Bottom := ARect.Top + 20;
-    DrawIconEx(Canvas.Handle, IconRect.Left, IconRect.Top, Icon.Handle, 16, 16, 0, 0, DI_NORMAL);
+    Canvas.FillRect(ARect);
+
+    if Assigned(FFilteredProcesses[ARow - 1].Icon) then
+    begin
+      Icon := FFilteredProcesses[ARow - 1].Icon;
+      DrawIconEx(Canvas.Handle, ARect.Left + 4, ARect.Top + 6, Icon.Handle, 16, 16, 0, 0, DI_NORMAL);
+    end;
 
     Canvas.Brush.Style := bsClear;
     TextRect := ARect;
-    TextRect.Left := IconRect.Right + 4;
-    DrawText(Canvas.Handle, PChar(Cells[ACol, ARow]), -1, TextRect, DT_LEFT or DT_VCENTER or DT_SINGLELINE);
+    TextRect.Left := ARect.Left + 24;
+    TextRect.Right := ARect.Right - 2;
+    DrawText(Canvas.Handle, PChar(Cells[ACol, ARow]), -1, TextRect, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_END_ELLIPSIS);
+    Canvas.Brush.Style := bsSolid;
   end;
 end;
 
