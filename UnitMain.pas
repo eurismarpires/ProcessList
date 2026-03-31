@@ -112,7 +112,7 @@ begin
   DefaultColWidth := 120;
   DefaultRowHeight := 32;
   ScrollBars := ssVertical;
-  Options := Options - [goEditing] + [goThumbTracking];
+  Options := Options - [goEditing] + [goThumbTracking, goColSizing];
   Align := alClient;
   Parent := TForm(AOwner);
   FSelectedRow := 0;
@@ -698,6 +698,7 @@ end;
 procedure TFormMain.EditFilterChange(Sender: TObject);
 begin
   FGrid.SetFilter(EditFilter.Text);
+  FGrid.LoadProcesses;
   lblStatus.Caption := Format('Filtro: "%s"', [EditFilter.Text]);
 end;
 
