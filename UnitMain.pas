@@ -13,9 +13,12 @@ type
     ProcessID: DWORD;
     ExeName: string;
     FullPath: string;
+    MemoryMB: Double;
+    CPUTime: Double;
+    StartTime: TDateTime;
   end;
 
-  TSortColumn = (scNone, scPID, scName);
+  TSortColumn = (scNone, scPID, scName, scMemory, scCPU, scStart);
   TSortOrder = (soAscending, soDescending);
 
   TProcessGrid = class(TStringGrid)
@@ -35,6 +38,9 @@ type
     procedure ApplyFilterAndSort;
     procedure QuickSortPID(Left, Right: Integer);
     procedure QuickSortName(Left, Right: Integer);
+    procedure QuickSortMemory(Left, Right: Integer);
+    procedure QuickSortCPU(Left, Right: Integer);
+    procedure QuickSortStart(Left, Right: Integer);
   protected
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure DrawCell(ACol, ARow: Integer; ARect: TRect; AState: TGridDrawState); override;
@@ -144,6 +150,10 @@ var
   Count: Integer;
   hProcess: THandle;
   Buffer: array[0..MAX_PATH - 1] of Char;
+  MemCounters: PROCESS_MEMORY_COUNTERS;
+  CreationTime, ExitTime, KernelTime, UserTime: TFileTime;
+  TotalCPU: Int64;
+  st: TSystemTime;
 begin
   FProcesses := nil;
   Count := 0;
@@ -162,11 +172,31 @@ begin
         FProcesses[Count].ExeName := ProcEntry.szExeFile;
 
         FProcesses[Count].FullPath := '';
+        FProcesses[Count].MemoryMB := 0;
+        FProcesses[Count].CPUTime := 0;
+        FProcesses[Count].StartTime := 0;
+
         hProcess := OpenProcess(PROCESS_QUERY_INFORMATION or PROCESS_VM_READ, False, ProcEntry.th32ProcessID);
         if hProcess <> 0 then
         begin
           if GetModuleFileNameEx(hProcess, 0, Buffer, MAX_PATH) > 0 then
             FProcesses[Count].FullPath := Buffer;
+
+          MemCounters.cb := SizeOf(PROCESS_MEMORY_COUNTERS);
+          if GetProcessMemoryInfo(hProcess, @MemCounters, SizeOf(MemCounters)) then
+            FProcesses[Count].MemoryMB := MemCounters.WorkingSetSize / (1024 * 1024);
+
+          if GetProcessTimes(hProcess, CreationTime, ExitTime, KernelTime, UserTime) then
+          begin
+            TotalCPU := Int64(KernelTime.dwLowDateTime or (Int64(KernelTime.dwHighDateTime) shl 32)) +
+                        Int64(UserTime.dwLowDateTime or (Int64(UserTime.dwHighDateTime) shl 32));
+            FProcesses[Count].CPUTime := TotalCPU / 10000000;
+
+            FileTimeToSystemTime(CreationTime, st);
+            FProcesses[Count].StartTime := EncodeDate(st.wYear, st.wMonth, st.wDay) +
+                                           EncodeTime(st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+          end;
+
           CloseHandle(hProcess);
         end;
 
@@ -258,6 +288,114 @@ begin
   if I < Right then QuickSortName(I, Right);
 end;
 
+procedure TProcessGrid.QuickSortMemory(Left, Right: Integer);
+var
+  I, J: Integer;
+  Pivot: Double;
+  Temp: TProcessInfo;
+begin
+  I := Left;
+  J := Right;
+  Pivot := FFilteredProcesses[(Left + Right) div 2].MemoryMB;
+
+  repeat
+    if FSortOrder = soAscending then
+    begin
+      while FFilteredProcesses[I].MemoryMB < Pivot do Inc(I);
+      while FFilteredProcesses[J].MemoryMB > Pivot do Dec(J);
+    end
+    else
+    begin
+      while FFilteredProcesses[I].MemoryMB > Pivot do Inc(I);
+      while FFilteredProcesses[J].MemoryMB < Pivot do Dec(J);
+    end;
+
+    if I <= J then
+    begin
+      Temp := FFilteredProcesses[I];
+      FFilteredProcesses[I] := FFilteredProcesses[J];
+      FFilteredProcesses[J] := Temp;
+      Inc(I);
+      Dec(J);
+    end;
+  until I > J;
+
+  if J > Left then QuickSortMemory(Left, J);
+  if I < Right then QuickSortMemory(I, Right);
+end;
+
+procedure TProcessGrid.QuickSortCPU(Left, Right: Integer);
+var
+  I, J: Integer;
+  Pivot: Double;
+  Temp: TProcessInfo;
+begin
+  I := Left;
+  J := Right;
+  Pivot := FFilteredProcesses[(Left + Right) div 2].CPUTime;
+
+  repeat
+    if FSortOrder = soAscending then
+    begin
+      while FFilteredProcesses[I].CPUTime < Pivot do Inc(I);
+      while FFilteredProcesses[J].CPUTime > Pivot do Dec(J);
+    end
+    else
+    begin
+      while FFilteredProcesses[I].CPUTime > Pivot do Inc(I);
+      while FFilteredProcesses[J].CPUTime < Pivot do Dec(J);
+    end;
+
+    if I <= J then
+    begin
+      Temp := FFilteredProcesses[I];
+      FFilteredProcesses[I] := FFilteredProcesses[J];
+      FFilteredProcesses[J] := Temp;
+      Inc(I);
+      Dec(J);
+    end;
+  until I > J;
+
+  if J > Left then QuickSortCPU(Left, J);
+  if I < Right then QuickSortCPU(I, Right);
+end;
+
+procedure TProcessGrid.QuickSortStart(Left, Right: Integer);
+var
+  I, J: Integer;
+  Pivot: TDateTime;
+  Temp: TProcessInfo;
+begin
+  I := Left;
+  J := Right;
+  Pivot := FFilteredProcesses[(Left + Right) div 2].StartTime;
+
+  repeat
+    if FSortOrder = soAscending then
+    begin
+      while FFilteredProcesses[I].StartTime < Pivot do Inc(I);
+      while FFilteredProcesses[J].StartTime > Pivot do Dec(J);
+    end
+    else
+    begin
+      while FFilteredProcesses[I].StartTime > Pivot do Inc(I);
+      while FFilteredProcesses[J].StartTime < Pivot do Dec(J);
+    end;
+
+    if I <= J then
+    begin
+      Temp := FFilteredProcesses[I];
+      FFilteredProcesses[I] := FFilteredProcesses[J];
+      FFilteredProcesses[J] := Temp;
+      Inc(I);
+      Dec(J);
+    end;
+  until I > J;
+
+  if J > Left then QuickSortStart(Left, J);
+  if I < Right then QuickSortStart(I, Right);
+end;
+
 procedure TProcessGrid.ApplyFilterAndSort;
 var
   I: Integer;
@@ -292,21 +430,42 @@ begin
   if (FSortColumn = scName) and (Count > 1) then
     QuickSortName(0, Count - 1);
 
+  if (FSortColumn = scMemory) and (Count > 1) then
+    QuickSortMemory(0, Count - 1);
+
+  if (FSortColumn = scCPU) and (Count > 1) then
+    QuickSortCPU(0, Count - 1);
+
+  if (FSortColumn = scStart) and (Count > 1) then
+    QuickSortStart(0, Count - 1);
+
   RowCount := Count + 1;
-  ColCount := 3;
+  ColCount := 6;
 
   Cells[0, 0] := 'PID';
   Cells[1, 0] := 'Nome do Processo';
-  Cells[2, 0] := 'Caminho';
+  Cells[2, 0] := 'Memoria';
+  Cells[3, 0] := 'Tempo CPU';
+  Cells[4, 0] := 'Inicio as';
+  Cells[5, 0] := 'Caminho';
   ColWidths[0] := 80;
-  ColWidths[1] := 200;
-  ColWidths[2] := 410;
+  ColWidths[1] := 180;
+  ColWidths[2] := 90;
+  ColWidths[3] := 90;
+  ColWidths[4] := 120;
+  ColWidths[5] := 330;
 
   for I := 0 to Count - 1 do
   begin
     Cells[0, I + 1] := IntToStr(FFilteredProcesses[I].ProcessID);
     Cells[1, I + 1] := FFilteredProcesses[I].ExeName;
-    Cells[2, I + 1] := FFilteredProcesses[I].FullPath;
+    Cells[2, I + 1] := Format('%.1f MB', [FFilteredProcesses[I].MemoryMB]);
+    Cells[3, I + 1] := Format('%.2fs', [FFilteredProcesses[I].CPUTime]);
+    if FFilteredProcesses[I].StartTime > 0 then
+      Cells[4, I + 1] := FormatDateTime('hh:nn:ss', FFilteredProcesses[I].StartTime)
+    else
+      Cells[4, I + 1] := '-';
+    Cells[5, I + 1] := FFilteredProcesses[I].FullPath;
   end;
 
   TForm(Owner).Caption := Format('Gerenciador de Processos - %d processos (%d filtrados)', [Length(FProcesses), Count]);
@@ -314,28 +473,60 @@ end;
 
 procedure TProcessGrid.ToggleSort(ACol: Integer);
 begin
-  if ACol = 0 then
-  begin
-    if FSortColumn = scPID then
-      FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
-    else
-    begin
-      FSortColumn := scPID;
-      FSortOrder := soAscending;
-    end;
-  end
-  else if ACol = 1 then
-  begin
-    if FSortColumn = scName then
-      FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
-    else
-    begin
-      FSortColumn := scName;
-      FSortOrder := soAscending;
-    end;
-  end
+  case ACol of
+    0:
+      begin
+        if FSortColumn = scPID then
+          FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
+        else
+        begin
+          FSortColumn := scPID;
+          FSortOrder := soAscending;
+        end;
+      end;
+    1:
+      begin
+        if FSortColumn = scName then
+          FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
+        else
+        begin
+          FSortColumn := scName;
+          FSortOrder := soAscending;
+        end;
+      end;
+    2:
+      begin
+        if FSortColumn = scMemory then
+          FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
+        else
+        begin
+          FSortColumn := scMemory;
+          FSortOrder := soAscending;
+        end;
+      end;
+    3:
+      begin
+        if FSortColumn = scCPU then
+          FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
+        else
+        begin
+          FSortColumn := scCPU;
+          FSortOrder := soAscending;
+        end;
+      end;
+    4:
+      begin
+        if FSortColumn = scStart then
+          FSortOrder := TSortOrder(Ord(not Boolean(FSortOrder)))
+        else
+        begin
+          FSortColumn := scStart;
+          FSortOrder := soAscending;
+        end;
+      end;
   else
     Exit;
+  end;
 
   ApplyFilterAndSort;
 end;
@@ -348,29 +539,30 @@ var
 begin
   inherited;
 
-  if (ARow = 0) and ((ACol = 0) or (ACol = 1)) then
+  if (ARow = 0) then
   begin
     Canvas.Brush.Color := clBtnFace;
     Canvas.Font.Color := clWindowText;
     Canvas.Font.Style := [fsBold];
     Canvas.FillRect(ARect);
 
-    if (ACol = 0) and (FSortColumn = scPID) then
-    begin
-      if FSortOrder = soAscending then
-        Arrow := ' ^'
-      else
-        Arrow := ' v';
-    end
-    else if (ACol = 1) and (FSortColumn = scName) then
-    begin
-      if FSortOrder = soAscending then
-        Arrow := ' ^'
-      else
-        Arrow := ' v';
-    end
-    else
-      Arrow := '';
+    case ACol of
+      0:
+        if FSortColumn = scPID then
+          if FSortOrder = soAscending then Arrow := ' ^' else Arrow := ' v';
+      1:
+        if FSortColumn = scName then
+          if FSortOrder = soAscending then Arrow := ' ^' else Arrow := ' v';
+      2:
+        if FSortColumn = scMemory then
+          if FSortOrder = soAscending then Arrow := ' ^' else Arrow := ' v';
+      3:
+        if FSortColumn = scCPU then
+          if FSortOrder = soAscending then Arrow := ' ^' else Arrow := ' v';
+      4:
+        if FSortColumn = scStart then
+          if FSortOrder = soAscending then Arrow := ' ^' else Arrow := ' v';
+    end;
 
     HeaderText := Cells[ACol, ARow] + Arrow;
     TextRect := ARect;
@@ -387,7 +579,7 @@ begin
   inherited;
   MouseToCell(X, Y, ACol, ARow);
 
-  if (Button = mbLeft) and (ARow = 0) and ((ACol = 0) or (ACol = 1)) then
+  if (Button = mbLeft) and (ARow = 0) and (ACol <= 4) then
   begin
     ToggleSort(ACol);
     Exit;

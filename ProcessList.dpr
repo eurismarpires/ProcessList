@@ -1,13 +1,9 @@
 program ProcessList;
 
 uses
-   madExcept,
-  madLinkDisAsm,
-  madListHardware,
-  madListProcesses,
-  madListModules,
- Vcl.Forms,
-  UnitMain in 'UnitMain.pas' {FormMain};
+  Vcl.Forms,
+  UnitMain in 'UnitMain.pas' {FormMain},
+  UnitDetails in 'UnitDetails.pas' {FormDetails};
 
 {$R *.res}
 
