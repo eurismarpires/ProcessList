@@ -1,0 +1,52 @@
+# Delphi/ RAD Studio generated files
+*.dcu
+*.dsk
+*.cfg
+*.identcache
+*.stat
+*.local
+*.~*
+*.$*
+
+# Compiled files
+*.exe
+*.dll
+*.bpl
+*.dcp
+*.obj
+*.res~RF*
+
+# IDE history and backup
+__history/
+__recovery/
+*.bak
+
+# Build directories
+Win32/
+Win64/
+Android/
+iOSDevice*/
+OSX*/
+Linux*/
+
+# Debug files
+*.map
+*.tds
+*.rsm
+*.drc
+
+# Temporary files
+*.tmp
+*.log
+*.vsix
+*.suo
+*.user
+
+# Package files
+*.groupproj
+*.deployproj
+*.deploy
+
+# Version control
+.svn/
+.git/
